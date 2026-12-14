@@ -109,7 +109,6 @@
               ".validate": "newData.val() === now"
             },
             "for": {
-              ".validate": "newData.numChildren() <= 5",
               "$h": {
                 ".validate": "$h.matches(/^[0-9a-f]{16}$/) && newData.val() === true"
               }
