@@ -46,6 +46,7 @@
     },
 
     toast(msg, kind) {
+      if (!document.body) return;
       let t = document.getElementById("toast");
       if (!t) { t = document.createElement("div"); t.id = "toast"; t.setAttribute("role", "status"); document.body.append(t); }
       t.textContent = msg;
@@ -185,4 +186,4 @@
     addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch((e) => console.warn("[PWA]", e)));
   }
 })();
-```[cite: 1, 6]
+```[cite: 8]
