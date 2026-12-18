@@ -79,7 +79,7 @@
     },
     isLocalUrl(u) { try { return /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(new URL(u).hostname) || location.protocol === "file:"; } catch { return true; } },
     inviteUrl(name) { return PT.siteBase() + "convite.html" + (name ? "?c=" + encodeURIComponent(name) : ""); },
-    qrUrl(text) {                       // QR gerado no próprio aparelho (vendor/qrcode.js) — sem serviços externos
+    qrUrl(text) {
       const q = qrcode(0, "M"); q.addData(text); q.make();
       const svg = q.createSvgTag({ cellSize: 8, margin: 4, scalable: true }).replace(/(<svg[^>]*>)/, '$1<rect width="100%" height="100%" fill="#fff"/>');
       return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
@@ -90,37 +90,63 @@
     },
   };
   window.PT = PT;
-  addEventListener("error", (e) => {
-    if (e.target && e.target.tagName === "SCRIPT") PT.toast("Falha a carregar " + (e.target.src || "").split("/").pop(), "err");
-    else if (e.message) console.error("[PROTECTTÚ]", e.message);
-  }, true);
-  addEventListener("unhandledrejection", (e) => console.error("[PROTECTTÚ]", e.reason));
-  PT.loadLeaflet = function () {                       // mapa de ruas: só carrega quando é preciso; se faltar, o resto continua a funcionar
+
+  PT.loadLeaflet = function () {
     if (window.L) return Promise.resolve();
     if (PT._lp) return PT._lp;
     PT._lp = new Promise((ok, ko) => {
-      const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "vendor/leaflet/leaflet.css"; document.head.append(css);
-      const s = document.createElement("script"); s.src = "vendor/leaflet/leaflet.js"; s.dataset.optional = "1";
+      const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "leaflet.css"; document.head.append(css);
+      const s = document.createElement("script"); s.src = "leaflet.js"; s.dataset.optional = "1";
       s.onload = () => (window.L ? ok() : ko(new Error("leaflet inválido")));
       s.onerror = () => { PT._lp = null; ko(new Error("leaflet.js em falta")); };
       document.head.append(s);
     });
     return PT._lp;
   };
+
   PT.banner = function (text) {
+    if (!document.body) return;
     let b = document.getElementById("jsErr");
     if (!b) { b = document.createElement("div"); b.id = "jsErr"; b.setAttribute("role", "alert"); document.body.prepend(b); }
     b.textContent = text;
   };
+
   addEventListener("error", (e) => {
     const t = e.target;
     if (t && t.tagName === "SCRIPT") {
-      if (t.dataset && t.dataset.optional) return;                       // bibliotecas opcionais: tratadas onde são usadas
-      PT.banner("Falhou ao carregar " + (t.src || "").replace(location.origin, "") + " — esse ficheiro não está no site. Abra diagnostico.html para ver o que falta.");
+      if (t.dataset && t.dataset.optional) return;
+      const nome = (t.src || "").replace(location.origin, "") || "(script)";
+      const curto = nome.split("/").pop();
+      PT.toast("Falha a carregar " + curto, "err");
+      if (!navigator.onLine) {
+        PT.banner("Sem ligação à Internet.");
+        return;
+      }
+      fetch(t.src, { method: "HEAD", cache: "no-store" })
+        .then((r) => {
+          if (!r.ok) {
+            PT.banner("Falhou ao carregar " + nome + " (HTTP " + r.status + "). Abra diagnostico.html para ver o que falta.");
+          } else if (t.type === "module") {
+            PT.banner("Falha no módulo «" + nome + "» (sintaxe, import/export ou dependência em gstatic.com). Veja o Console para o erro exato.");
+          } else {
+            PT.banner("Falhou ao carregar " + nome + ". Abra diagnostico.html.");
+          }
+        })
+        .catch(() => PT.banner("Sem ligação à Internet ou rede a bloquear " + nome + "."));
+      return;
     }
-    else if (e.message && !/ResizeObserver/.test(e.message)) PT.banner("Erro: " + e.message);
+    if (e.message && !/ResizeObserver/.test(e.message)) {
+      console.error("[PROTECTTÚ]", e.message);
+      PT.banner("Erro: " + e.message);
+    }
   }, true);
-  addEventListener("unhandledrejection", (e) => { const r = e.reason; PT.banner("Erro: " + ((r && (r.code || r.message)) || r)); });
+
+  addEventListener("unhandledrejection", (e) => {
+    const r = e.reason;
+    const msg = (r && (r.code || r.message)) || String(r || "Erro desconhecido");
+    console.error("[PROTECTTÚ]", r);
+    PT.banner("Erro: " + msg);
+  });
 
   function renderNav() {
     const host = document.getElementById("nav");
@@ -148,9 +174,15 @@
     upd();
   }
 
-  document.addEventListener("DOMContentLoaded", () => { renderNav(); bindOnline(); });
+  function initDom() { renderNav(); bindOnline(); }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initDom, { once: true });
+  } else {
+    initDom();
+  }
 
   if ("serviceWorker" in navigator) {
     addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch((e) => console.warn("[PWA]", e)));
   }
 })();
+```[cite: 1, 6]
